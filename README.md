@@ -1,175 +1,83 @@
 # Memory in the Age of AI
 
-**How LLMs Remember, Forget, and Leak**
+**How LLMs Remember, Forget, and Leak, and What Changes When the Agent Has a Body**
 
-A complete technical reference covering context mechanics, memory architectures, security risks, and the 2031 roadmap.
-
-> *"Context window capacity has grown 20,000x in seven years. Recall quality across that window has not. The engineers who build for that gap, not around it, will define the next decade of AI infrastructure."*
+A practitioner reference on agent memory: context windows, memory systems and their benchmarks, coding agents, security and erasure, and memory on robots and robot sites.
 
 **Author:** Radu Cioplea ([radu@cioplea.com](mailto:radu@cioplea.com))
-**Version:** 3.0 | March 2026
-**Pages:** 37 | **References:** 48
+**Version:** 4.0 | December 2026
+**Pages:** 57 | **References:** 157
 
 [![DOI](https://img.shields.io/badge/DOI-10.17605%2FOSF.IO%2F9WXG3-blue)](https://doi.org/10.17605/OSF.IO/9WXG3)
 [![License: CC BY 4.0](https://img.shields.io/badge/License-CC%20BY%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by/4.0/)
 [![Paper](https://img.shields.io/badge/Paper-PDF-red.svg)](LLM_Memory_Whitepaper_Radu_Cioplea_2026.pdf)
 
----
-
 ## Abstract
 
-Every production LLM application eventually hits the same wall: models that reset after each call, context windows with non-uniform attention quality, and external memory systems whose benchmark records require careful interpretation. This paper is a consolidated technical reference for engineers and architects building AI applications in 2026.
+Bigger context windows did not solve AI memory. Whether an agent should read its whole history or query a memory layer depends on history length, the model's strength at that length, budget and how often the agent runs. This paper reviews the published evidence for engineers who build agents and robot software. It covers effective context length, external memory systems and who ran their benchmarks, coding agents over months of work, memory poisoning and extraction, and erasure under GDPR. A chapter on robots proposes a three-tier memory architecture for a site and rules for constraints a robot must never forget. The paper runs no benchmark of its own. It grades its key claims HIGH, MEDIUM or LOW.
 
-It covers context window mechanics and the O(n^2) attention problem, the lost-in-the-middle degradation effect and its architectural cause, a model-by-model comparison of how GPT-4.1, Claude 3.7, Gemini 2.0, and Llama 4 handle persistence, a comparative analysis of production memory solutions (Mem0, Zep/Graphiti, Letta, LangMem, AWS AgentCore, Widemem.ai), the four-phase degradation pattern documented across 3,000+ prompts in a real vibe coding project, structural security risks including ACL 2025 MEXTRA attacks, GDPR Article 17 compliance gaps, and a trajectory analysis through 2031 covering test-time training, MCP standardisation, and per-user LoRA adapters.
+## Main points
 
----
+1. **Budget for the usable window, not the advertised one.** In RULER, about half of 17 models claiming 32K tokens or more held up at 32K.
+2. **Run your own evaluation before you buy.** Most memory benchmarks are run by vendors, and scores for one system change with who ran the test.
+3. **Put coding-agent rules in files, and enforce the important ones in hooks or CI.**
+4. **Treat every memory write as untrusted input** and every read as a possible leak.
+5. **Build deletion before scale.** One user statement can end up as a fact, a summary, an embedding and several log entries.
+6. **Keep robot safety out of learned memory.** Protective functions belong in safety-rated layers.
+7. **On a robot site, gate shared memory by direction of change.** New restrictions apply at once; loosening one needs a human.
 
-## Key Findings
+## Contents
 
-### 1. Context window size is not the solution to context quality
-Llama 4 Scout ships a 10M token window. The lost-in-the-middle effect still causes ~30% recall degradation for content between positions 22% and 78% of that window. Capacity and attention quality are separate problems.
+| Section | Topic |
+|---|---|
+| 1 to 2 | Scope, method, and where memory can live |
+| 3 | Context windows and effective length |
+| 4 | Eleven ways memory fails |
+| 5 | Memory systems, benchmarks and cost |
+| 6 | Coding agents over months |
+| 7 | Safety-graded memory |
+| 8 | Poisoning, extraction and erasure |
+| 9 | Robots, sites and fleets |
+| 10 | Five labeled forecasts |
+| 11 to 12 | Playbook and closing |
+| Appendices | Benchmark guide, claims audit, limitations, architecture template, reader questions |
 
-### 2. Benchmark scores require careful interpretation
-LOCOMO scores vary significantly across vendor-run evaluations. The harder LongMemEval standard shows full-context injection outperforming retrieval-augmented memory by 35+ points. Evaluate on your own workload before committing to a solution.
+## Disclosure
 
-### 3. Vibe coding degrades in four predictable phases
-Phase 3 (800-2,000 prompts) is the dangerous one: code looks correct, passes review, and is silently wrong. Auth bypasses, schema drift, and abandoned patterns only surface in QA or production.
+The author built [widemem](https://github.com/remete618/widemem-ai), an open-source memory library discussed in Section 7.
 
-### 4. Production memory tools are Gen 1: functional and improvable
-Mem0, Zep, Letta, LangMem, AWS AgentCore, and Widemem.ai all inject retrieved facts into context at inference time. The architectural ceiling is the stateless model itself. The roadmap moves toward MCP-standardised APIs, test-time training, and per-user LoRA adapters encoded directly in weights.
+## Further reading
 
-### 5. YMYL memory is an unsolved production gap
-Health, legal, and financial facts require differentiated retention: importance floors, decay immunity, contradiction detection. No commercial solution implements this as of March 2026.
-
-### 6. Memory security risks are structural
-ACL 2025 documented MEXTRA attacks where adversarial content in processed documents writes false memories that persist across sessions. Any pipeline allowing LLM-generated output to write to persistent storage without adversarial input validation is exposed.
-
-### 7. GDPR Article 17 deletion must cascade
-Facts, summaries, vector embeddings, graph nodes, history logs. No production memory solution ships compliant multi-tier deletion out of the box. Every team in a GDPR jurisdiction is accumulating this technical debt.
-
----
-
-## Table of Contents
-
-| # | Section | Topics |
-|---|---------|--------|
-| 1 | Methodology and Definitions | Confidence grading, key terms |
-| 2 | The Fundamental Problem | Stateless design, four memory types, parametric vs non-parametric |
-| 3 | Context Window Mechanics | Tokenization, O(n^2) attention, evolution 2018-2025, silent truncation |
-| 4 | Model Comparison | GPT-4.1, Claude 3.7, Gemini 2.0, Grok 3, DeepSeek V3, Llama 4 |
-| 5 | Lost in the Middle | U-shaped attention curve, dead zone (22%-78%), quantified impact |
-| 6 | Memory Failure Taxonomy | 9 failure modes with causes, symptoms, mitigations |
-| 7 | Claude Code Architecture | CLAUDE.md, compaction mechanics, session management |
-| 8 | Vibe Coding Degradation | Tool comparison, four-phase study over 3,000+ prompts |
-| 9 | Memory Solutions | Mem0, Zep/Graphiti, Letta, LangMem, AWS AgentCore, Widemem.ai, Notion AI |
-| 10 | Security and Privacy | MEXTRA attacks, data flow risks, GDPR/HIPAA/CCPA, mitigation framework |
-| 11 | Practical Guidance | Context engineering, token budgets, decision matrix, CLAUDE.md template |
-| 13 | Future Trajectory | Four generations of AI memory, MCP, TTT, per-user LoRA, 2031 roadmap |
-| 14 | Conclusion | Field assessment, decade ahead |
-| A | Appendix | Quantitative claims audit |
-| B | Appendix | Research transparency note |
-| C | Appendix | Known gaps for future coverage |
-
----
-
-## Who Should Read This
-
-- **Software engineers** building AI-powered applications with memory requirements
-- **Architects** evaluating memory solutions for production deployments
-- **Product managers** defining AI product requirements involving personalisation
-- **Technical founders** making infrastructure decisions around LLM memory
-
----
-
-## Figures
-
-| Figure | Description |
-|--------|-------------|
-| Fig. 1 | Context window size evolution, 2018-2025 (log scale) |
-| Fig. 2 | U-shaped attention curve: recall accuracy by context position |
-| Fig. 3 | Code quality and context coherence degradation over 3,000+ prompts |
-| Fig. 4 | Token budget comparison: with and without memory layer |
-| Fig. 5 | Published LOCOMO benchmark scores across memory solutions |
-| Fig. 6 | Performance vs complexity matrix: memory solution landscape |
-| Fig. 7 | AI memory technology roadmap, 2023-2031 |
-
----
-
-## Reading the Paper
-
-Download the PDF directly:
-
-```
-LLM_Memory_Whitepaper_Radu_Cioplea_2026.pdf
-```
-
-Or view it on GitHub by clicking the file above.
-
----
-
-## Further Reading
-
-Companion articles that extend specific chapters of the paper:
-
-| Read after | Article | Topic |
-|---|---|---|
-| §3 Context Window Mechanics | [Why Context Windows Aren't Memory (And Why It Matters)](https://widemem.ai/blog/context-windows) | The capacity-vs-quality distinction in practice |
-| §5 YMYL Memory Gap | [Your AI Forgot Someone's Medication. Now What?](https://widemem.ai/blog/ymyl) | What YMYL retention looks like when it goes wrong |
-| §6 Memory Failure Taxonomy | [The Contradiction Problem in AI Memory](https://widemem.ai/blog/contradictions) | How memory systems handle conflicting facts |
-| §7-8 Claude Code & Vibe Coding | [Why AI Coding Agents Forget Your Project Conventions](https://widemem.ai/blog/ai-coding-agent-memory) | Project-convention drift in long agent sessions |
-| §10 Security and Privacy | [Memory for AI That Operates Under Audit](https://widemem.ai/blog/audit-grade-memory) | Compliant multi-tier deletion in practice |
-
----
+| Read after | Article |
+|---|---|
+| Section 3 | [Why Context Windows Aren't Memory (And Why It Matters)](https://widemem.ai/blog/context-windows) |
+| Section 6 | [Why AI Coding Agents Forget Your Project Conventions](https://widemem.ai/blog/ai-coding-agent-memory) |
+| Section 7 | [Your AI Forgot Someone's Medication. Now What?](https://widemem.ai/blog/ymyl) |
+| Section 7 | [The Contradiction Problem in AI Memory](https://widemem.ai/blog/contradictions) |
+| Section 8 | [Memory for AI That Operates Under Audit](https://widemem.ai/blog/audit-grade-memory) |
 
 ## Citation
 
 ```bibtex
 @techreport{cioplea2026memory,
-  title     = {Memory in the Age of AI: How LLMs Remember, Forget, and Leak},
-  author    = {Cioplea, Radu},
-  year      = {2026},
-  month     = {March},
-  version   = {3.0},
-  pages     = {37},
-  doi       = {10.17605/OSF.IO/9WXG3},
-  url       = {https://doi.org/10.17605/OSF.IO/9WXG3},
-  note      = {48 references. Covers context mechanics, memory architectures,
-               vibe coding degradation, security risks, and 2031 trajectory.}
+  title   = {Memory in the Age of AI: How LLMs Remember, Forget, and Leak, and What Changes When the Agent Has a Body},
+  author  = {Cioplea, Radu},
+  year    = {2026},
+  month   = {December},
+  version = {4.0},
+  pages   = {57},
+  doi     = {10.17605/OSF.IO/9WXG3},
+  url     = {https://doi.org/10.17605/OSF.IO/9WXG3}
 }
 ```
 
-**Permanent citable link:** [https://doi.org/10.17605/OSF.IO/9WXG3](https://doi.org/10.17605/OSF.IO/9WXG3)
+## Versions
 
----
-
-## Related Work
-
-- [Widemem.ai](https://github.com/remete618/widemem-ai) -- Open-source hierarchical memory with YMYL prioritisation (referenced in Section 9.5)
-- [Mem0](https://github.com/mem0ai/mem0) -- Production-grade external memory layer
-- [Zep / Graphiti](https://github.com/getzep/graphiti) -- Temporal knowledge graph memory
-- [Letta (MemGPT)](https://github.com/letta-ai/letta) -- OS-paging memory architecture
-- [LangMem](https://github.com/langchain-ai/langmem) -- LangChain native memory
-
----
+| Version | Date | Notes |
+|---|---|---|
+| 4.0 | December 2026 | Current edition. Updated model, pricing and product facts, research through December 2026, and a new chapter on robots and robot sites. Replaces 3.0. |
+| 3.0 | March 2026 | Previous edition |
 
 ## License
 
-This work is licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
-
-You are free to share and adapt this material for any purpose, including commercial, with appropriate attribution.
-
----
-
-## Version History
-
-| Version | Date | Changes |
-|---------|------|---------|
-| 3.0 | March 2026 | Complete rewrite. Supersedes v1.0, Addenda 1-3, and v2.0. Added Widemem.ai, AWS AgentCore, Notion AI, vibe coding study, security section, future trajectory. 48 references. |
-| 2.0 | January 2026 | Consolidated addenda into single document |
-| 1.0 | November 2025 | Original paper |
-
----
-
-## Contact
-
-Radu Cioplea -- [radu@cioplea.com](mailto:radu@cioplea.com)
+[Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)
